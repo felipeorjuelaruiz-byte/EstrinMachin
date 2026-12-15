@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write                  # the release that carries the firmware (main only)
 
 env:
   SDK_TAG: AC79NN_SDK_V1.2.1_2023-12-13
@@ -81,6 +81,16 @@ jobs:
           cp build/felucca.bin "dist/estrinmachin-$V-app.bin"
           (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
           cp LICENSE dist/
+
+      - name: Publish the firmware as a release (main)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^#define FELUCCA_VERSION "\(v[^"]*\)".*/\1/p' firmware/src/felucca.c)
+          gh release view "$V" >/dev/null 2>&1 || gh release create "$V" --target "$GITHUB_SHA" --title "EstrinMachin $V" \
+            --notes "Felucca $V with the DELTA engine (Korg Delta DL-50 style). Install with M-Flasher: Install firmware. Back up the flash first."
+          gh release upload "$V" dist/* --clobber
 
       - uses: actions/upload-artifact@v4
         with:
