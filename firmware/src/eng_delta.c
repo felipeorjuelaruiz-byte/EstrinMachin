@@ -393,9 +393,10 @@ static uint32_t dl_post(track_t *t, int32_t *out, uint32_t n)
     int32_t c0 = (int32_t)(((int64_t)G3 * beta) >> 16), c1 = (int32_t)(((int64_t)G2 * beta) >> 16);
     int32_t c2 = (int32_t)(((int64_t)G * beta) >> 16), c3 = beta;
     int32_t kq = bp ? 0 : res * 14336 / 127;                        /* k = 3.5 RES, Q12 */
-    int64_t inv = ((int64_t)1 << 32) / (65536 + (((int64_t)kq * G4) >> 12));
-    int64_t gb = ((int64_t)G << 16) / (beta > 1 ? beta : 1);         /* tan (Q16), for the peak filter */
-    int64_t b1 = ((int64_t)1 << 32) / (65536 + ((gb * (gb + DL_BELL_K[res])) >> 16));
+    /* (32-bit divisions only: the firmware links no compiler runtime, so no __divdi3) */
+    int64_t inv = 0xFFFFFFFFu / (uint32_t)(65536 + ((kq * G4) >> 12));            /* Q16, kq G4 < 2^31 */
+    int64_t gb = ((uint32_t)G << 16) / (uint32_t)(beta > 1 ? beta : 1);          /* tan (Q16), G < 0.87 */
+    int64_t b1 = 0xFFFFFFFFu / (uint32_t)(65536 + ((gb * (gb + DL_BELL_K[res])) >> 16));   /* den < 2^23 */
     int64_t b2 = (gb * b1) >> 16, b3 = (gb * b2) >> 16;
     int32_t bmix = DL_BELL_MIX[res];
     uint32_t sounding = P->syn_st || P->str_st;
