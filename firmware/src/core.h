@@ -35,11 +35,23 @@
 #if FELUCCA_ADPCM && !FELUCCA_SLICE
 #error "FELUCCA_ADPCM needs FELUCCA_SLICE (ADPCM is engine 14, after SLICE)"
 #endif
+#ifndef FELUCCA_DELTA
+#define FELUCCA_DELTA 1          /* the DELTA engine (eng_delta.c, a Korg Delta DL-50-style string synthesizer), engine 15;
+                                  * slot 14 stays ADPCM's (reserved when it is not built) */
+#endif
+#if FELUCCA_DELTA && !FELUCCA_SLICE
+#error "FELUCCA_DELTA needs FELUCCA_SLICE (DELTA is engine 15, after SLICE and ADPCM's slot)"
+#endif
+#if FELUCCA_DELTA
+#define NENGINES 16              /* ... SLICE (13), ADPCM or its reserved slot (14), DELTA (15) */
+#else
 #define NENGINES (13 + FELUCCA_SLICE + FELUCCA_ADPCM)   /* SLICE (13), then ADPCM (14): the other engines keep their
                                                          * numbers */
+#endif
+#define ENGI_DELTA 15u
 #define ENGI_ADPCM 14u
 #define ENGI_DIGITAL 1u          /* reserved without FELUCCA_FM4: never selectable (eng_ok), its sounds load as FM6 */
-#define NENG_SHOWN (NENGINES - !FELUCCA_FM4)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
+#define NENG_SHOWN (NENGINES - !FELUCCA_FM4 - (FELUCCA_DELTA && !FELUCCA_ADPCM))   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER */
 #define UP_SLOTS 32u             /* user presets (upreset.c) */
 

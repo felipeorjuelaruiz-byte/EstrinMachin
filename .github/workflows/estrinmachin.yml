@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# EstrinMachin: Felucca with the DELTA engine, built for the M-VAVE FM-1 on a Linux x86-64 runner
+# (the JieLi toolchain is Linux x86-64 only). Produces estrinmachin-<version>.fwsc as an artifact, then runs
+# Felucca's host test suite and uploads its log.
+name: EstrinMachin firmware
+
+on:
+  push:
+    branches: [main, delta-engine]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SDK_TAG: AC79NN_SDK_V1.2.1_2023-12-13
+  SDK_RAW: https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK/raw
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Python, Pillow with libraqm, fontTools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libraqm0 libfribidi0 libharfbuzz0b xz-utils
+          python3 -m pip install --break-system-packages -q Pillow fonttools
+          python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without libraqm'; print('Pillow', __import__('PIL').__version__, 'raqm ok')"
+
+      - name: Cache the JieLi toolchain and SDK files
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.jieli
+            ~/ac79-sdk
+          key: jieli-toolchain-ac79-v1
+
+      - name: JieLi toolchain (pkgman.jieliapp.com)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          for i in 1 2 3; do
+            sh tools/get_toolchain.sh && break
+            echo "retry $i"; sleep 20
+          done
+          test -x ~/.jieli/toolchain/pi32v2/bin/clang
+
+      - name: The three AC79 SDK files the package needs (checked against tools/build.py's hashes)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          D=~/ac79-sdk/cpu/wl82/tools
+          mkdir -p "$D/cfg"
+          for f in uboot.boot cfg_tool.bin cfg/eq_cfg_hw.bin; do
+            curl -fSL --retry 5 --retry-delay 10 --max-time 300 -o "$D/$f" "$SDK_RAW/$SDK_TAG/cpu/wl82/tools/$f"
+          done
+          cd "$D"
+          printf '%s  %s\n' \
+            4e3b4c220dc96641cb5a723f41e68ce41d5261ae9434bb33fbd7f2c59976ded4 uboot.boot \
+            276579954f076886a6a7694f65dc71c034a63a2c204b76749065c0ac7b010d1b cfg_tool.bin \
+            41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d cfg/eq_cfg_hw.bin | sha256sum -c -
+
+      - name: Build
+        run: |
+          JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/ac79-sdk ./build.sh
+          V=$(sed -n 's/^#define FELUCCA_VERSION "\(v[^"]*\)".*/\1/p' firmware/src/felucca.c)
+          mkdir -p dist
+          cp build/felucca.fwsc "dist/estrinmachin-$V.fwsc"
+          cp build/felucca.bin "dist/estrinmachin-$V-app.bin"
+          (cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          cp LICENSE dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: estrinmachin-firmware
+          path: dist/
+          if-no-files-found: error
+
+      - name: Felucca host tests (with the DELTA engine)
+        id: tests
+        continue-on-error: true
+        run: tests/run_tests.sh 2>&1 | tee host-tests.log; exit ${PIPESTATUS[0]}
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: host-tests-log
+          path: |
+            host-tests.log
+            build/ui_new/report.txt
+            build/ui_new/*.png
+          if-no-files-found: warn

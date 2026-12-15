@@ -227,6 +227,11 @@ static const uint8_t MIDI_CC_ENG[NENGINES] = {
 #endif
 #if FELUCCA_ADPCM
     0x00,                                             /* ADPCM - (no filter) */
+#elif FELUCCA_DELTA
+    0x00,                                             /* 14: ADPCM's reserved slot */
+#endif
+#if FELUCCA_DELTA
+    0x78,                                             /* DELTA CUT RES */
 #endif
 };
 /* a CC sets parameter id of track t as a knob would: 0..127 over its range */
