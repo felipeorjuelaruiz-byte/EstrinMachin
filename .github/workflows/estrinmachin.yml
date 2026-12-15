@@ -98,6 +98,12 @@ jobs:
           grep -nE "FAIL|lint|overlap|off the screen|cut|spill|over budget" host-tests.log | grep -v "TEST FAILED" | cut -c1-200 \
             | head -c 60000 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > fails.txt
           echo "::notice title=FAIL lines::$(cat fails.txt)"
+          # the UI layout lint's findings (build/ui_new/report.txt), distinct lines first
+          if [ -f build/ui_new/report.txt ]; then
+            sed -E 's/(GREY|MONO|GREEN|PAPER|NIGHT|[A-Z]+_PAL[A-Z]*)//g' build/ui_new/report.txt | sort | uniq -c | sort -rn | cut -c1-220 \
+              | head -c 60000 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > lint.txt
+            echo "::notice title=UI lint report::$(cat lint.txt)"
+          fi
           # what failed, as annotations (readable without admin rights)
           grep -nE "TEST FAILED|OVER BUDGET|Traceback" host-tests.log | tail -n 50 \
             | sed 's/%/%25/g' | while IFS= read -r l; do echo "::warning title=host tests::$l"; done
