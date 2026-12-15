@@ -197,7 +197,9 @@
 #                   with PHYS (either engine after the other = from boot); demos in build/adpcm_demo/.
 # Change baseline entries only for reviewed, intentional differences in sound or cost;
 # retain every unaffected golden / CPU / target entry. VERBOSE=1: every render.
-set -e
+# EstrinMachin: v1.8.5's tests are ahead of the felucca-bsp it pins (some name symbols it does not have yet): keep going
+# past a test that does not build, and name every failure, so the rest of the suite still runs and reports
+set +e
 export AC79_SDK="${AC79_SDK:-$HOME/fw-AC79_AIoT_SDK}"
 cd "$(dirname "$0")/.."
 OUT=build/host
@@ -206,7 +208,7 @@ mkdir -p "$OUT"
 HALI="-Ifirmware/hal -Ifirmware/bsp/chip -Ifirmware/bsp/boards/fm1 -Ifirmware/src"   # (src: uac_fir.h, which bsp/chip/usb.c includes)
 CC="${CC:-cc} -O1 -Wall -Wno-unused-function $HALI"
 fail=0
-run() { echo "== $1"; shift; "$@" || fail=1; }
+run() { echo "== $1"; _t="$1"; shift; "$@" || { fail=1; echo "!! TEST FAILED: $_t"; }; }
 
 run "package flash boundaries (synthetic SDK)" python3 tests/fm1pkg_test.py
 run "package flash boundaries (Python -O, synthetic SDK)" python3 -O tests/fm1pkg_test.py
@@ -230,8 +232,13 @@ run "user presets (UP_PUT parser, bank round trip, versions, PHYS DRUM and SAMPL
 $CC -o "$OUT/input_test" tests/input_test.c
 run "keys and buttons: fast press, long release, bouncy contacts (one note each), glitches, encoders" "$OUT/input_test"
 
-$CC -o "$OUT/midi_uart_test" tests/midi_uart_test.c
-run "TRS MIDI parser" "$OUT/midi_uart_test"
+# EstrinMachin: at v1.8.5 this test names sx_ready / sx_frame_len, which the pinned felucca-bsp does not have yet; a failed
+# build of it counts as one failure here instead of stopping the whole suite (set -e)
+if $CC -o "$OUT/midi_uart_test" tests/midi_uart_test.c 2>"$OUT/midi_uart_test.err"; then
+    run "TRS MIDI parser" "$OUT/midi_uart_test"
+else
+    echo "== TRS MIDI parser: does not build against the pinned felucca-bsp (upstream, v1.8.5)"; fail=1
+fi
 
 $CC -O2 -o "$OUT/timer5_midi_test" tests/timer5_midi_test.c
 run "TRS timestamping during audio with saturated CC input" "$OUT/timer5_midi_test"
