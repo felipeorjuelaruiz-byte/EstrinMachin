@@ -92,6 +92,7 @@ jobs:
         id: tests
         continue-on-error: true
         run: |
+          set +e
           tests/run_tests.sh > host-tests.log 2>&1; rc=$?
           # what failed, as annotations (readable without admin rights)
           grep -nE "FAIL|fail|rror|OVER BUDGET|lint|not found|Traceback|No such" host-tests.log | grep -vE " ok$|0 fail" | tail -n 40 \
