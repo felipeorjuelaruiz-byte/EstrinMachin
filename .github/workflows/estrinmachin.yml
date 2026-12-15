@@ -65,8 +65,16 @@ jobs:
             41167491bffed4651750719c973d2758adeb9021a5670d02d6a53c85ed80ea7d cfg/eq_cfg_hw.bin | sha256sum -c -
 
       - name: Build
+        shell: bash
         run: |
-          JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/ac79-sdk ./build.sh
+          set -o pipefail
+          if ! JIELI_TOOLCHAIN=$HOME/.jieli/toolchain AC79_SDK=$HOME/ac79-sdk ./build.sh 2>&1 | tee build.log; then
+            # the end of the log as annotations (readable without admin rights)
+            tail -n 60 build.log | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > tail.txt
+            echo "::error title=build.sh failed::$(cat tail.txt)"
+            grep -nE "error|Error|ERROR|undefined|over|exceed" build.log | tail -n 25 | sed 's/%/%25/g' | while IFS= read -r l; do echo "::error title=build.log::$l"; done
+            exit 1
+          fi
           V=$(sed -n 's/^#define FELUCCA_VERSION "\(v[^"]*\)".*/\1/p' firmware/src/felucca.c)
           mkdir -p dist
           cp build/felucca.fwsc "dist/estrinmachin-$V.fwsc"
