@@ -6,7 +6,7 @@ name: EstrinMachin firmware
 
 on:
   push:
-    branches: [main, delta-engine]
+    branches: [main, delta-engine, baseline]
   workflow_dispatch:
 
 permissions:
@@ -99,6 +99,10 @@ jobs:
             | sed 's/%/%25/g' | while IFS= read -r l; do echo "::warning title=host tests::$l"; done
           tail -n 15 host-tests.log | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > tail.txt
           echo "::notice title=host tests (rc $rc)::$(cat tail.txt)"
+          # every failure with the 14 lines before it, in one annotation (GitHub keeps 10 of each kind a step)
+          awk '{b[NR%15]=$0} /!! TEST FAILED/{print "#### " $0; for(i=NR-14;i<NR;i++) if(i>0) print b[i%15]; print ""}' host-tests.log \
+            | cut -c1-220 | head -c 60000 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}' > ctx.txt
+          echo "::notice title=failures in context::$(cat ctx.txt)"
           exit $rc
         shell: bash
 
